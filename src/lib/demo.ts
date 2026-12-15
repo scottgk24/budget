@@ -1,5 +1,6 @@
 import { format, subDays, subMonths } from "date-fns";
 import { cookies } from "next/headers";
+import { clearWorkspaceDefaultsCache } from "@/lib/defaults-cache";
 import { prisma } from "@/lib/db";
 import { monthKey, yearKey } from "@/lib/format";
 
@@ -734,6 +735,7 @@ const BUSINESS_ANNUAL_BUDGETS: Record<string, number> = {
 };
 
 async function wipeDemoWorkspace(workspaceId: string) {
+  clearWorkspaceDefaultsCache(workspaceId);
   await prisma.$transaction([
     prisma.netWorthSnapshot.deleteMany({ where: { workspaceId } }),
     prisma.transaction.deleteMany({ where: { workspaceId } }),

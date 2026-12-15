@@ -25,7 +25,15 @@ export async function GET(req: Request) {
         ...excludeNonSpendCategory,
         amount: { gt: 0 },
       },
-      include: { category: { select: { id: true, name: true } } },
+      select: {
+        id: true,
+        amount: true,
+        date: true,
+        name: true,
+        merchantName: true,
+        categoryId: true,
+        category: { select: { id: true, name: true } },
+      },
       orderBy: { date: "asc" },
     });
 

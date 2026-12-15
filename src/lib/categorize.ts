@@ -88,6 +88,8 @@ export async function resolveCategory(opts: {
   plaidPrimary?: string | null;
   plaidDetailed?: string | null;
   rules?: CategoryRuleRow[];
+  /** `${ledger}:${categoryName}` → id. Skips a per-transaction category lookup. */
+  categoryIdByName?: Map<string, string>;
 }): Promise<ResolvedCategory> {
   const rules =
     opts.rules ?? (await loadCategoryRules(opts.workspaceId, opts.ledger));
@@ -100,7 +102,9 @@ export async function resolveCategory(opts: {
     opts.ledger,
     opts.plaidDetailed,
   );
-  const categoryId = await categoryIdByName(opts.workspaceId, opts.ledger, mapped);
+  const categoryId = opts.categoryIdByName
+    ? opts.categoryIdByName.get(`${opts.ledger}:${mapped}`)
+    : await categoryIdByName(opts.workspaceId, opts.ledger, mapped);
   return { categoryId, source: "plaid" };
 }
 
@@ -127,6 +131,7 @@ export async function reclassifyUnlockedTransactions(
       plaidCategory: true,
       plaidDetailed: true,
       categoryId: true,
+      categorySource: true,
       fundId: true,
       fundSource: true,
     },
@@ -164,27 +169,38 @@ export async function reclassifyUnlockedTransactions(
       source = "plaid";
     }
 
-    if (categoryId !== tx.categoryId || (led === "personal" && tx.fundSource !== "user")) {
-      let fundData: { fundId?: string | null; fundSource?: string | null } = {};
-      if (led === "personal" && tx.fundSource !== "user") {
-        if (!personalFunds) {
-          personalFunds = await loadPersonalFundLookup(workspaceId);
-        }
-        const fundId = categoryId
-          ? (personalFunds.byCategoryId.get(categoryId) ?? personalFunds.flexibleId)
-          : personalFunds.flexibleId;
-        fundData = { fundId: fundId ?? null, fundSource: fundId ? "category" : null };
+    // Only write when the resolved category or fund actually differs.
+    // A previous condition treated every non-user fund as dirty, so each sync
+    // rewrote the same personal rows and shipped them back via RETURNING.
+    let nextFund: { fundId: string | null; fundSource: string | null } | null = null;
+    if (led === "personal" && tx.fundSource !== "user") {
+      if (!personalFunds) {
+        personalFunds = await loadPersonalFundLookup(workspaceId);
       }
-      await prisma.transaction.update({
-        where: { id: tx.id },
-        data: {
-          categoryId: categoryId ?? null,
-          categorySource: source,
-          ...fundData,
-        },
-      });
-      updated += 1;
+      const fundId = categoryId
+        ? (personalFunds.byCategoryId.get(categoryId) ?? personalFunds.flexibleId)
+        : personalFunds.flexibleId;
+      nextFund = { fundId: fundId ?? null, fundSource: fundId ? "category" : null };
     }
+
+    const categoryChanged = (categoryId ?? null) !== (tx.categoryId ?? null);
+    const sourceChanged = source !== (tx.categorySource ?? null);
+    const fundChanged =
+      nextFund != null &&
+      (nextFund.fundId !== (tx.fundId ?? null) ||
+        nextFund.fundSource !== (tx.fundSource ?? null));
+    if (!categoryChanged && !sourceChanged && !fundChanged) continue;
+
+    await prisma.transaction.update({
+      where: { id: tx.id },
+      data: {
+        categoryId: categoryId ?? null,
+        categorySource: source,
+        ...(nextFund ?? {}),
+      },
+      select: { id: true },
+    });
+    updated += 1;
   }
 
   return updated;

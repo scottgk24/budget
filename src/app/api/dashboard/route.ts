@@ -54,7 +54,14 @@ export async function GET(req: Request) {
         date: { gte: start, lte: end },
         pending: false,
       },
-      include: { category: true, account: true },
+      select: {
+        id: true,
+        name: true,
+        merchantName: true,
+        amount: true,
+        date: true,
+        category: { select: { name: true } },
+      },
       orderBy: { date: "desc" },
       take: 8,
     });

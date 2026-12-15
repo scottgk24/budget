@@ -329,6 +329,18 @@ export async function captureNetWorthSnapshots(workspaceId: string, now = new Da
     });
     if (accounts.length === 0) continue;
     const totals = totalsFromAccounts(accounts);
+    const existing = await prisma.netWorthSnapshot.findUnique({
+      where: {
+        workspaceId_ledger_date: { workspaceId, ledger, date },
+      },
+      select: { assets: true, liabilities: true, net: true },
+    });
+    const unchanged =
+      existing != null &&
+      sameSnapshot(existing.assets, totals.assets) &&
+      sameSnapshot(existing.liabilities, totals.liabilities) &&
+      sameSnapshot(existing.net, totals.net);
+    if (unchanged) continue;
     await prisma.netWorthSnapshot.upsert({
       where: {
         workspaceId_ledger_date: { workspaceId, ledger, date },
@@ -346,8 +358,13 @@ export async function captureNetWorthSnapshots(workspaceId: string, now = new Da
         liabilities: totals.liabilities,
         net: totals.net,
       },
+      select: { id: true },
     });
   }
+}
+
+function sameSnapshot(a: number, b: number): boolean {
+  return Math.abs(a - b) < 0.000001;
 }
 
 export const MANUAL_KINDS = [

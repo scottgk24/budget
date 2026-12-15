@@ -5,6 +5,11 @@ import {
   defaultAnnualCategoriesForLedger,
   defaultBudgetPeriodForName,
 } from "@/lib/categories";
+import {
+  clearWorkspaceDefaultsCache,
+  defaultsCacheFresh,
+  markDefaultsReady,
+} from "@/lib/defaults-cache";
 import { ensureDefaultFunds } from "@/lib/funds";
 import { ensureDemoWorkspace, isDemoRequest } from "@/lib/demo";
 import { isClerkConfigured } from "@/lib/env";
@@ -270,12 +275,16 @@ export const getWorkspaceContext = cache(async () => ensureUserAndWorkspace());
 export async function ensureMissingDefaultCategories(
   workspaceId: string,
 ): Promise<number> {
+  const cacheKey = `${workspaceId}:categories`;
+  if (defaultsCacheFresh(cacheKey)) return 0;
+
   const ledgers = await ensureWorkspaceLedgers(workspaceId);
   const before = await prisma.category.count({ where: { workspaceId } });
   for (const ledger of ledgers) {
     await seedCategoriesForLedger(workspaceId, ledger.slug, ledger.kind);
   }
   const after = await prisma.category.count({ where: { workspaceId } });
+  markDefaultsReady(cacheKey);
   return Math.max(0, after - before);
 }
 
@@ -347,6 +356,8 @@ export async function seedDefaultCategories(workspaceId: string): Promise<number
     }
   }
 
+  // Category seeding above may have cached funds before annual budgets existed.
+  clearWorkspaceDefaultsCache(workspaceId);
   await ensureDefaultFunds(workspaceId);
   return created;
 }
