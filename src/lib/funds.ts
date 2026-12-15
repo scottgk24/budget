@@ -13,6 +13,7 @@ import {
   indexMonthlyBudgets,
   standingMonthlyAmount,
 } from "@/lib/budget-amount";
+import { defaultsCacheFresh, markDefaultsReady } from "@/lib/defaults-cache";
 import { prisma } from "@/lib/db";
 import {
   monthKey,
@@ -179,6 +180,9 @@ export async function fundFieldsForCategoryChange(opts: {
 
 /** Insert default personal funds, map categories, backfill unlocked transactions. */
 export async function ensureDefaultFunds(workspaceId: string, ledger = "personal"): Promise<void> {
+  const cacheKey = `${workspaceId}:funds:${ledger}`;
+  if (defaultsCacheFresh(cacheKey)) return;
+
   const existing = await prisma.fund.findMany({
     where: { workspaceId, ledger },
     select: FUND_SELECT,
@@ -255,7 +259,10 @@ export async function ensureDefaultFunds(workspaceId: string, ledger = "personal
     },
     select: { id: true, categoryId: true, category: { select: { defaultFundId: true, name: true } } },
   });
-  if (unlocked.length === 0) return;
+  if (unlocked.length === 0) {
+    markDefaultsReady(cacheKey);
+    return;
+  }
 
   const flexibleId = bySlug.get("flexible")?.id ?? null;
   const updates = new Map<string, string[]>();
@@ -276,6 +283,7 @@ export async function ensureDefaultFunds(workspaceId: string, ledger = "personal
       data: { fundId, fundSource: "category" },
     });
   }
+  markDefaultsReady(cacheKey);
 }
 
 type FundMonthAggRow = {

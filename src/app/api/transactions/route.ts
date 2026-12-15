@@ -126,10 +126,22 @@ export async function GET(req: Request) {
 
     const transactions = await prisma.transaction.findMany({
       where,
-      include: {
-        category: true,
+      select: {
+        id: true,
+        name: true,
+        merchantName: true,
+        amount: true,
+        date: true,
+        notes: true,
+        ledger: true,
+        pending: true,
+        categoryId: true,
+        categorySource: true,
+        fundId: true,
+        fundSource: true,
         fund: { select: { id: true, name: true, slug: true, kind: true } },
-        account: { select: { id: true, name: true, mask: true, type: true } },
+        category: { select: { id: true, name: true, ledger: true } },
+        account: { select: { name: true, mask: true } },
       },
       orderBy: [{ date: "desc" }, { createdAt: "desc" }],
       take,

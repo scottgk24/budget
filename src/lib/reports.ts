@@ -520,7 +520,12 @@ export async function buildReports(params: {
         pending: false,
         date: { gte: start, lte: end },
       },
-      include: {
+      select: {
+        date: true,
+        amount: true,
+        name: true,
+        merchantName: true,
+        categoryId: true,
         category: { select: { id: true, name: true } },
         fund: { select: { kind: true, slug: true } },
       },

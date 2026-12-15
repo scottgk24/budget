@@ -90,7 +90,7 @@ export async function POST(req: Request) {
     }
 
     try {
-      await syncPlaidItem(plaidItem.id);
+      await syncPlaidItem(plaidItem.id, { force: true });
     } catch (syncErr) {
       console.error("initial sync failed", syncErr);
     }

@@ -31,7 +31,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Item not found" }, { status: 404 });
     }
 
-    const result = await syncPlaidItem(item.id);
+    const result = await syncPlaidItem(item.id, { force: true });
     return NextResponse.json({ ok: true, result });
   } catch (err) {
     return handleApiError(err, "Sync failed");

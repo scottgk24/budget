@@ -39,6 +39,8 @@ model Workspace {
   fundCovers        FundCover[]
   netWorthSnapshots NetWorthSnapshot[]
   ledgers           WorkspaceLedger[]
+  // Last full remap of unlocked transactions. Sync runs that at most daily.
+  lastReclassifyAt  DateTime?
 }
 
 model WorkspaceLedger {
@@ -100,6 +102,12 @@ model PlaidItem {
   status          String    @default("active")
   errorCode       String?
   lastSyncedAt    DateTime?
+  // Holdings and investment transactions change slowly; bank sync does not refresh them every time.
+  investmentsSyncedAt DateTime?
+  // Overlapping webhook deliveries share one sync. Stale locks are ignored after a few minutes.
+  syncingAt       DateTime?
+  syncRequested   Boolean   @default(false)
+  syncForce       Boolean   @default(false)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
